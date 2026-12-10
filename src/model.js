@@ -1,3 +1,4 @@
+
 // Builds a 3D Minecraft character from a skin as voxel geometry.
 // Units: 1 world unit = 1 Minecraft pixel. The model faces +Z, Y is up,
 // feet at y = 0. The character's right side is at -X.
@@ -218,32 +219,37 @@ export class Avatar {
     // Elbow joint: the row (counted from the shoulder, 0 = top) that stretches.
     // Arm groups pivot at the shoulder; the arm's top is at y = 2.
     const row = Math.max(1, Math.min(10, Math.round(m.elbowRow)));
-    const splitY = 1.5 - row;                    // middle of the joint row
+    const splitY = 1.5 - row;
     this.elbows = {};
+    this.knees = {};
     for (const [name, def] of Object.entries(defs)) {
       const old = this.meshes[name];
       if (old) { if (name !== 'head') old.geometry.dispose(); old.parent.remove(old); }
       const isArm = name === 'leftArm' || name === 'rightArm';
-      const jointed = isArm && m.elbows;
+      const isLeg = name === 'leftLeg' || name === 'rightLeg';
+      const jointed = (isArm && m.elbows) || isLeg;
+      const jointY = isLeg ? -6 : splitY;
       const geo = name === 'head' ? new THREE.BufferGeometry()
-        : buildPart(def, skin, jointed ? { ...this.opts, splitY } : this.opts);
+        : buildPart(def, skin, jointed ? { ...this.opts, splitY: jointY } : this.opts);
       let mesh;
       if (jointed) {
-        addElbowSkin(geo, splitY);
+        addElbowSkin(geo, jointY);
         mesh = new THREE.SkinnedMesh(geo, this.material);
-        const upper = new THREE.Bone(), elbow = new THREE.Bone();
-        elbow.position.set(0, splitY, 0);
-        upper.add(elbow);
+        const upper = new THREE.Bone(), joint = new THREE.Bone();
+        joint.position.set(0, jointY, 0);
+        upper.add(joint);
         mesh.add(upper);
         mesh.frustumCulled = false;
         this.groups[name].add(mesh);
         this.groups[name].updateMatrixWorld(true);
-        mesh.bind(new THREE.Skeleton([upper, elbow]));
+        mesh.bind(new THREE.Skeleton([upper, joint]));
         this.groups[name].remove(mesh);
-        this.elbows[name === 'leftArm' ? 'left' : 'right'] = elbow;
+        if (isArm) this.elbows[name === 'leftArm' ? 'left' : 'right'] = joint;
+        if (isLeg) this.knees[name === 'leftLeg' ? 'left' : 'right'] = joint;
       } else {
         mesh = new THREE.Mesh(geo, this.material);
       }
+
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.name = name;
       this.meshes[name] = mesh;
@@ -328,6 +334,24 @@ export class Avatar {
       const arm = pose.arms?.[side];
       bone.quaternion.copy(_elbowIdle);
       if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
+    }
+
+    for (const side of ['left', 'right']) {
+      const leg = pose.legs?.[side];
+      const group = side === 'left' ? g.leftLeg : g.rightLeg;
+      const knee = this.knees?.[side];
+
+      group.quaternion.identity();
+      if (leg && leg.w > 0.001 && leg.q) {
+        group.quaternion.slerp(leg.q, leg.w);
+      }
+
+      if (knee) {
+        knee.quaternion.identity();
+        if (leg && leg.w > 0.001 && leg.qk) {
+          knee.quaternion.slerp(leg.qk, leg.w);
+        }
+      }
     }
 
     this.setFace({ eyeR: pose.blinkR, eyeL: pose.blinkL, mouth: pose.mouthLevel });
