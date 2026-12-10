@@ -69,6 +69,12 @@ export const DEFAULTS = () => ({
     twistOffset: 0,          // degrees, fine-tunes which way the palm (inner arm face) points
     smoothing: 0.55,
     minVisibility: 0.6,      // below this an arm counts as out of view -> idle pose
+  },  
+  legs: {
+    enabled: false,
+    quality: 'lite',
+    smoothing: 0.55,
+    minVisibility: 0.6,
   },
   obs: {
     transparent: true,       // OBS overlay ignores the background and shows only the model
