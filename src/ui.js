@@ -106,6 +106,14 @@ export function buildGui(app) {
   fArms.add(s.arms, 'minVisibility', 0.2, 0.95, 0.01).name('Visibility needed').onChange(save);
   fArms.close();
 
+  // ---- Legs
+  const fLegs = gui.addFolder('Leg tracking');
+  const reLegs = () => { save(); app.applyArms(); };
+  fLegs.add(s.legs, 'enabled').name('Track legs').onChange(reLegs);
+  fLegs.add(s.legs, 'quality', { 'Lite (fast)': 'lite', 'Full (more accurate)': 'full' }).name('Body tracker').onChange(reLegs);
+  fLegs.add(s.legs, 'smoothing', 0, 0.95, 0.01).name('Leg smoothing').onChange(save);
+  fLegs.add(s.legs, 'minVisibility', 0.2, 0.95, 0.01).name('Visibility needed').onChange(save);
+  fLegs.close();
   // ---- Animation
   const fAnim = gui.addFolder('Idle animation');
   fAnim.add(s.animation, 'breathing', 0, 3, 0.05).name('Breathing').onChange(save);
