@@ -1,14 +1,15 @@
-//tracks leg motions using MediaPipe
 
 import * as THREE from 'three';
 
+//tracks leg motions using MediaPipe
+
 // MediaPipe pose landmark indices (subject's own left/right).
 const IDX = {
-  left:  { hip: 24, knee: 26, ankle: 28 },
-  right: { hip: 23, knee: 25, ankle: 27},
+  left:  { hip: 23, knee: 25, ankle: 27 },
+  right: { hip: 24, knee: 26, ankle: 28 },
 };
 const DOWN = new THREE.Vector3(0, -1, 0);
-const FORWARD = new THREE.Vector3(0, 0, 1);   // front of the arm block / knuckle line of a resting hand
+const FORWARD = new THREE.Vector3(0, 0, 1);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 const H = new THREE.Vector3(), K = new THREE.Vector3(), A = new THREE.Vector3();
@@ -17,10 +18,8 @@ const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3
 const _m = new THREE.Matrix4();
 const _qU = new THREE.Quaternion(), _qK = new THREE.Quaternion(), _qT = new THREE.Quaternion(), _qW = new THREE.Quaternion();
 
-/** Signed angle from a to b around axis (a and b unit, perpendicular to axis). */
 const signedAngle = (a, b, axis) => Math.atan2(_c.crossVectors(a, b).dot(axis), a.dot(b));
 const smoothstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-/** v with its component along unit axis removed, normalised; false if too small. */
 const perpTo = (v, axis, out) => { out.copy(v).addScaledVector(axis, -v.dot(axis)); const l = out.length(); if (l < 1e-4) return false; out.divideScalar(l); return true; };
 
 
@@ -64,7 +63,7 @@ export class LegFilter {
       out.set(
         lm.x * (mirror ? -1 : 1),
         -lm.y,
-        -lm.z * s.depth
+        -lm.z * (s.depth ?? 1)
       );
 
     const vis = (i) => image?.[i]?.visibility ?? 0;
@@ -104,10 +103,7 @@ export class LegFilter {
         vec(world[src.knee], K);
         vec(world[src.ankle], A);
 
-        // Thigh direction.
         _u.subVectors(K, H);
-
-        // Shin direction.
         _f.subVectors(A, K);
 
         if (
@@ -119,7 +115,6 @@ export class LegFilter {
           _u.normalize();
           _f.normalize();
 
-          // Knee bend plane.
           _z.copy(_f).addScaledVector(
             _u,
             -_f.dot(_u)
@@ -132,21 +127,25 @@ export class LegFilter {
             _z.set(0, 0, 1);
           }
 
-          // Thigh coordinate frame.
           _y.copy(_u).negate();
-          _x.crossVectors(_y, _z).normalize();
+          _x.crossVectors(_y, _z);
+
+          if (_x.lengthSq() < 1e-6) {
+            _z.set(0, 0, 1);
+            _x.crossVectors(_y, _z);
+          }
+
+          _x.normalize();
           _z.crossVectors(_x, _y).normalize();
 
           _qU.setFromRotationMatrix(
             _m.makeBasis(_x, _y, _z)
           );
 
-          // Shin direction relative to thigh.
           _b.copy(_f).applyQuaternion(
-            _qK.copy(_qU).invert()
+            _qT.copy(_qU).invert()
           );
 
-          // Knee rotation.
           _qK.setFromUnitVectors(DOWN, _b);
 
           if (leg.w < 0.01) {
@@ -159,7 +158,6 @@ export class LegFilter {
         }
       }
 
-      // Tracking fade.
       const target = leg.seen ? 1 : 0;
 
       leg.w +=
