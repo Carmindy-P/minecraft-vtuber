@@ -54,13 +54,44 @@ export class Link {
 
 /** Pose -> compact JSON-able object (quaternions as arrays). */
 export function packPose(p) {
-  const arm = (a) => a && { q: a.q.toArray(), qe: a.qe.toArray(), w: +a.w.toFixed(3), seen: a.seen };
-  const leg = (l) => l && { q: l.q.toArray(), qk: l.qk.toArray(), w: +l.w.toFixed(3), seen: l.seen };
+  const arm = (a) => a && {
+    q: a.q.toArray(),
+    qe: a.qe.toArray(),
+    w: +a.w.toFixed(3),
+    seen: a.seen
+  };
+
+  const leg = (l) => l && {
+    q: l.q.toArray(),
+    qk: l.qk.toArray(),
+    w: +l.w.toFixed(3),
+    seen: l.seen
+  };
+
+  const torso = (t) => t && {
+    q: t.q.toArray(),
+    w: +t.w.toFixed(3),
+    seen: t.seen
+  };
+
   return {
     type: 'pose',
-    headYaw: p.headYaw, headPitch: p.headPitch, headRoll: p.headRoll, lean: p.lean,
-    blinkL: p.blinkL, blinkR: p.blinkR, mouthLevel: p.mouthLevel, talk: p.talk,
-    arms: p.arms && { left: arm(p.arms.left), right: arm(p.arms.right) },
-    legs: p.legs && { left: leg(p.legs.left), right: leg(p.legs.right) },
+    headYaw: p.headYaw,
+    headPitch: p.headPitch,
+    headRoll: p.headRoll,
+    lean: p.lean,
+    blinkL: p.blinkL,
+    blinkR: p.blinkR,
+    mouthLevel: p.mouthLevel,
+    talk: p.talk,
+    arms: p.arms && {
+      left: arm(p.arms.left),
+      right: arm(p.arms.right)
+    },
+    legs: p.legs && {
+      left: leg(p.legs.left),
+      right: leg(p.legs.right)
+    },
+    torso: torso(p.torso)
   };
 }

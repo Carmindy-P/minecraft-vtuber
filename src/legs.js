@@ -8,20 +8,12 @@ const IDX = {
   left:  { hip: 23, knee: 25, ankle: 27 },
   right: { hip: 24, knee: 26, ankle: 28 },
 };
+
 const DOWN = new THREE.Vector3(0, -1, 0);
-const FORWARD = new THREE.Vector3(0, 0, 1);
-const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 const H = new THREE.Vector3(), K = new THREE.Vector3(), A = new THREE.Vector3();
-const _u = new THREE.Vector3(), _f = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
-const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _h = new THREE.Vector3();
-const _m = new THREE.Matrix4();
-const _qU = new THREE.Quaternion(), _qK = new THREE.Quaternion(), _qT = new THREE.Quaternion(), _qW = new THREE.Quaternion();
-
-const signedAngle = (a, b, axis) => Math.atan2(_c.crossVectors(a, b).dot(axis), a.dot(b));
-const smoothstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-const perpTo = (v, axis, out) => { out.copy(v).addScaledVector(axis, -v.dot(axis)); const l = out.length(); if (l < 1e-4) return false; out.divideScalar(l); return true; };
-
+const _u = new THREE.Vector3(), _f = new THREE.Vector3(), _b = new THREE.Vector3();
+const _qU = new THREE.Quaternion(), _qK = new THREE.Quaternion(), _qT = new THREE.Quaternion();
 
 export class LegFilter {
   constructor() {
@@ -30,7 +22,6 @@ export class LegFilter {
       qk: new THREE.Quaternion(),
       w: 0,
       seen: false,
-      bendDir: new THREE.Vector3(0, 0, 1),
     });
 
     this.legs = {
@@ -45,7 +36,6 @@ export class LegFilter {
       leg.seen = false;
       leg.q.identity();
       leg.qk.identity();
-      leg.bendDir.set(0, 0, 1);
     }
   }
 
@@ -55,8 +45,8 @@ export class LegFilter {
 
     const alpha =
       1 - Math.pow(
-        Math.min(0.97, s.smoothing),
-        dt * 60 * 0.5 + 1e-4
+        Math.min(0.97, s.smoothing ?? 0.55),
+        Math.max(0, dt) * 60 * 0.5 + 1e-4
       );
 
     const vec = (lm, out) =>
@@ -94,7 +84,9 @@ export class LegFilter {
           vis(src.hip),
           vis(src.knee),
           vis(src.ankle)
-        ) >= s.minVisibility &&
+        ) >= (s.minVisibility ?? 0.6) &&
+        inFrame(src.hip) &&
+        inFrame(src.knee) &&
         inFrame(src.ankle)
       );
 
@@ -115,32 +107,7 @@ export class LegFilter {
           _u.normalize();
           _f.normalize();
 
-          _z.copy(_f).addScaledVector(
-            _u,
-            -_f.dot(_u)
-          );
-
-          if (_z.lengthSq() > 1e-6) {
-            _z.normalize();
-            leg.bendDir.copy(_z);
-          } else if (!perpTo(leg.bendDir, _u, _z)) {
-            _z.set(0, 0, 1);
-          }
-
-          _y.copy(_u).negate();
-          _x.crossVectors(_y, _z);
-
-          if (_x.lengthSq() < 1e-6) {
-            _z.set(0, 0, 1);
-            _x.crossVectors(_y, _z);
-          }
-
-          _x.normalize();
-          _z.crossVectors(_x, _y).normalize();
-
-          _qU.setFromRotationMatrix(
-            _m.makeBasis(_x, _y, _z)
-          );
+          _qU.setFromUnitVectors(DOWN, _u);
 
           _b.copy(_f).applyQuaternion(
             _qT.copy(_qU).invert()
@@ -151,10 +118,10 @@ export class LegFilter {
           if (leg.w < 0.01) {
             leg.q.copy(_qU);
             leg.qk.copy(_qK);
+          } else {
+            leg.q.slerp(_qU, alpha);
+            leg.qk.slerp(_qK, alpha);
           }
-
-          leg.q.slerp(_qU, alpha);
-          leg.qk.slerp(_qK, alpha);
         }
       }
 

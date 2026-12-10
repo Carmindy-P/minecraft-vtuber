@@ -11,6 +11,7 @@ import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { ArmFilter } from './arms.js';
 import { LegFilter } from './legs.js';
+import { TorsoFilter } from './torso.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { prepareSkin, loadImage } from './skin.js';
@@ -40,6 +41,7 @@ class App {
     this.filter = new PoseFilter();
     this.armFilter = new ArmFilter();
     this.legFilter = new LegFilter();
+    this.torsoFilter = new TorsoFilter();
     this.mic = new Mic();
     this.gate = new MouthGate();
     this.faceGate = new FaceMouthGate();
@@ -181,6 +183,12 @@ class App {
     let pose = this.filter.update(this.tracker.running ? this.tracker.raw : null, this.settings, dt, now, this.tracker.seq);
     pose.arms = this.armFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     pose.legs = this.legFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
+    pose.torso = this.torsoFilter.update(
+      this.tracker.running ? this.tracker.poseImage : null,
+      this.tracker.poseWorld,
+      this.settings,
+      dt
+    );
     if (this.tracker.running) {
       const seen = !!this.tracker.raw;
       const armsTxt = this.settings.arms.enabled
@@ -213,6 +221,11 @@ class App {
       legs: {
         left: { q: new THREE.Quaternion(), qk: new THREE.Quaternion(), w: 0, seen: false },
         right: { q: new THREE.Quaternion(), qk: new THREE.Quaternion(), w: 0, seen: false }
+      },
+      torso: {
+        q: new THREE.Quaternion(),
+        w: 0,
+        seen: false
       }
     });
     p.t += dt;
@@ -228,6 +241,14 @@ class App {
         if (!src) { dst.w = 0; continue; }
         dst.q.fromArray(src.q); dst.qk.fromArray(src.qk);
         dst.w = src.w; dst.seen = src.seen;
+      }
+      if (r.torso?.q) {
+        p.torso.q.fromArray(r.torso.q);
+        p.torso.w = r.torso.w ?? 0;
+        p.torso.seen = !!r.torso.seen;
+      } else {
+        p.torso.w = 0;
+        p.torso.seen = false;
       }
     }
     this.avatar.update(p, this.settings);
@@ -422,6 +443,7 @@ class App {
     this.filter.reset();
     this.armFilter.reset();
     this.legFilter.reset();
+    this.torsoFilter.reset();
     this.settings.tracking.autoStart = false; this.save();
     this.camButton.name('▶ Start webcam');
     this.applyScene();
@@ -506,6 +528,7 @@ class App {
 
       if (!a.enabled) this.armFilter.reset();
       if (!l.enabled) this.legFilter.reset();
+      if (!enabled) this.torsoFilter.reset();
 
       if (enabled && !this.tracker.running) {
         this.status('Ready. Open “Face tracking” and press Start webcam.', 'warn');

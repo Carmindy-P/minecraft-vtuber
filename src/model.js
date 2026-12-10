@@ -22,6 +22,11 @@ export function faceSpecs(W, H, D) {
   ];
 }
 
+const _legYawQ = new THREE.Quaternion();
+const _legTargetQ = new THREE.Quaternion();
+const _legForward = new THREE.Vector3();
+const _worldUp = new THREE.Vector3(0, 1, 0);
+
 // Part layout: size in MC pixels, base/outer texture origins, and the box's
 // min corner relative to its pivot group. Arms get their width at build time.
 function partDefs(slim) {
@@ -37,7 +42,12 @@ function partDefs(slim) {
 }
 
 const _c = new THREE.Color();
-const _idleQ = new THREE.Quaternion(), _armQ = new THREE.Quaternion();
+const _idleQ = new THREE.Quaternion();
+const _armQ = new THREE.Quaternion();
+const _torsoInverse = new THREE.Quaternion();
+const _headQ = new THREE.Quaternion();
+const _headEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
 function srgb(r, g, b) { _c.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); return [_c.r, _c.g, _c.b]; }
 
 class GeoBuffer {
@@ -195,6 +205,7 @@ export class Avatar {
     g.leftLeg.position.set(2, 12, 0);
     g.torso.position.set(0, 12, 0);
     g.head.position.set(0, 12, 0);
+
     this.root.add(g.rightLeg, g.leftLeg, g.torso);
     g.torso.add(g.body, g.rightArm, g.leftArm, g.head);
     this.meshes = {};
@@ -293,6 +304,7 @@ export class Avatar {
   }
 
   /** pose: { headYaw, headPitch, headRoll, lean, blinkL, blinkR, mouthLevel, talk, t } */
+  
   update(pose, settings) {
     const g = this.groups, a = settings.animation, tr = settings.tracking;
     const t = pose.t;
@@ -300,40 +312,77 @@ export class Avatar {
     const breath = Math.sin(t * 1.6) * 0.18 * a.breathing;
     const talk = pose.talk || 0;
 
-    g.torso.rotation.set(0, pose.headYaw * follow, pose.lean + pose.headRoll * 0.15 * follow);
-    g.torso.position.y = 12 + breath * 0.35;
-    g.head.rotation.set(
-      pose.headPitch + talk * (0.04 + Math.sin(t * 14) * 0.03) * a.talkBob,
-      pose.headYaw * (1 - follow),
-      pose.headRoll * (1 - 0.15 * follow),
-      'YXZ',
+    g.torso.quaternion.identity();
+
+    if (pose.torso && pose.torso.q && pose.torso.w > 0.001) {
+      g.torso.quaternion.slerp(pose.torso.q, pose.torso.w);
+    }
+
+    _legForward
+      .set(0, 0, 1)
+      .applyQuaternion(g.torso.quaternion);
+
+    _legYawQ.setFromAxisAngle(
+      _worldUp,
+      Math.atan2(_legForward.x, _legForward.z)
     );
+
+    g.torso.position.set(0, 12 + breath * 0.35, 0);
+
+    _headEuler.set(
+      pose.headPitch + talk * (0.04 + Math.sin(t * 14) * 0.03) * a.talkBob,
+      pose.headYaw,
+      pose.headRoll,
+      'YXZ'
+    );
+
+    _headQ.setFromEuler(_headEuler);
+_torsoInverse.copy(g.torso.quaternion).invert();
+g.head.quaternion.copy(_headQ);
+
     const sway = a.idleSway;
-    g.rightArm.rotation.set(Math.sin(t * 0.9) * 0.05 * sway, 0, -0.06 - (Math.sin(t * 1.3) * 0.03 + breath * 0.1) * sway);
-    g.leftArm.rotation.set(-Math.sin(t * 0.9) * 0.05 * sway, 0, 0.06 + (Math.sin(t * 1.3 + 1) * 0.03 + breath * 0.1) * sway);
+
+    g.rightArm.rotation.set(
+      Math.sin(t * 0.9) * 0.05 * sway,
+      0,
+      -0.06 - (Math.sin(t * 1.3) * 0.03 + breath * 0.1) * sway
+    );
+
+    g.leftArm.rotation.set(
+      -Math.sin(t * 0.9) * 0.05 * sway,
+      0,
+      0.06 + (Math.sin(t * 1.3 + 1) * 0.03 + breath * 0.1) * sway
+    );
+
     g.rightLeg.rotation.set(0, 0, 0);
     g.leftLeg.rotation.set(0, 0, 0);
 
-    // Tracked arms: blend from the idle pose towards the tracked rotation.
-    // Arm rotations come in avatar space; the arms hang off the torso, so undo its rotation.
     for (const side of ['left', 'right']) {
       const arm = pose.arms?.[side];
-      if (!arm || arm.w < 0.001) continue;
       const group = side === 'left' ? g.leftArm : g.rightArm;
-      _idleQ.copy(group.quaternion);
-      _armQ.copy(g.torso.quaternion).invert().multiply(arm.q);
-      group.quaternion.copy(_idleQ).slerp(_armQ, arm.w);
+
+      if (arm && arm.w > 0.001 && arm.q) {
+        _idleQ.copy(group.quaternion);
+        _armQ.copy(_torsoInverse).multiply(arm.q);
+        group.quaternion.copy(_idleQ).slerp(_armQ, arm.w);
+      }
     }
 
-    // Elbows: a slight idle bend, blended towards the tracked bend.
     for (const side of ['left', 'right']) {
       const bone = this.elbows?.[side];
       if (!bone) continue;
-      const idle = THREE.MathUtils.degToRad(a.elbowBend) + Math.sin(t * 1.1 + (side === 'left' ? 1 : 0)) * 0.04 * sway;
+
+      const idle = THREE.MathUtils.degToRad(a.elbowBend) +
+        Math.sin(t * 1.1 + (side === 'left' ? 1 : 0)) * 0.04 * sway;
+
       _elbowIdle.setFromAxisAngle(X_AXIS, -idle);
+
       const arm = pose.arms?.[side];
       bone.quaternion.copy(_elbowIdle);
-      if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
+
+      if (arm && arm.w > 0.001 && arm.qe) {
+        bone.quaternion.slerp(arm.qe, arm.w);
+      }
     }
 
     for (const side of ['left', 'right']) {
@@ -341,21 +390,29 @@ export class Avatar {
       const group = side === 'left' ? g.leftLeg : g.rightLeg;
       const knee = this.knees?.[side];
 
-      group.quaternion.identity();
+      group.quaternion.copy(_legYawQ);
+
       if (leg && leg.w > 0.001 && leg.q) {
-        group.quaternion.slerp(leg.q, leg.w);
+        _legTargetQ.copy(_legYawQ).multiply(leg.q);
+        group.quaternion.slerp(_legTargetQ, leg.w);
       }
 
       if (knee) {
         knee.quaternion.identity();
+
         if (leg && leg.w > 0.001 && leg.qk) {
           knee.quaternion.slerp(leg.qk, leg.w);
         }
       }
     }
 
-    this.setFace({ eyeR: pose.blinkR, eyeL: pose.blinkL, mouth: pose.mouthLevel });
+    this.setFace({
+      eyeR: pose.blinkR,
+      eyeL: pose.blinkL,
+      mouth: pose.mouthLevel
+    });
   }
+
 
   /** Place the nametag in world space. Must run after update() and before render(). */
   updateNametag(camera, settings) {
