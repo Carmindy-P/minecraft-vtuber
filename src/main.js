@@ -10,6 +10,7 @@ import { FaceEditor } from './editor.js';
 import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { ArmFilter } from './arms.js';
+import { LegFilter } from './legs.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { prepareSkin, loadImage } from './skin.js';
@@ -38,6 +39,7 @@ class App {
     this.tracker.onEnded = () => this.reconnectCamera();
     this.filter = new PoseFilter();
     this.armFilter = new ArmFilter();
+    this.legFilter = new LegFilter();
     this.mic = new Mic();
     this.gate = new MouthGate();
     this.faceGate = new FaceMouthGate();
@@ -178,6 +180,7 @@ class App {
     this.freshTrack = false;
     let pose = this.filter.update(this.tracker.running ? this.tracker.raw : null, this.settings, dt, now, this.tracker.seq);
     pose.arms = this.armFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
+    pose.legs = this.legFilter.update( this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     if (this.tracker.running) {
       const seen = !!this.tracker.raw;
       const armsTxt = this.settings.arms.enabled
