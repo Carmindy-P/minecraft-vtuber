@@ -1,4 +1,5 @@
-// Draws the face-tracking result on top of the webcam preview.
+
+ // Draws the face-tracking result on top of the webcam preview.
 import { FaceLandmarker } from '@mediapipe/tasks-vision';
 
 const F = FaceLandmarker;
@@ -33,33 +34,64 @@ function lines(ctx, lm, conns, w, h) {
   ctx.stroke();
 }
 
-// Upper-body skeleton: shoulders, arms, hands, and down to the hips.
-const BODY = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [15, 17], [15, 19], [15, 21], [17, 19],
-  [16, 18], [16, 20], [16, 22], [18, 20], [11, 23], [12, 24], [23, 24]];
+const BODY = [
+  [11, 12],
+  [11, 13], [13, 15],
+  [12, 14], [14, 16],
+  [15, 17], [15, 19], [15, 21], [17, 19],
+  [16, 18], [16, 20], [16, 22], [18, 20],
+  [11, 23], [12, 24], [23, 24],
+  [23, 25], [25, 27],
+  [24, 26], [26, 28],
+];
 
-/** Draw the tracked arms. arms: ArmFilter.arms (which sides are tracked), mirror: swap colours. */
-export function drawBody(canvas, landmarks, { minVisibility, arms, mirror }) {
+export function drawBody(canvas, landmarks, { minVisibility, arms, legs, mirror }) {
   if (!landmarks || !canvas.width) return;
   const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
   const lw = Math.max(1, w / 320);
   const ok = (i) => (landmarks[i]?.visibility ?? 0) >= minVisibility;
-  // Subject-left joints (odd indices) drive the avatar's left arm unless mirrored.
-  const tracked = (i) => { const subjLeft = i % 2 === 1; const side = subjLeft !== mirror ? 'left' : 'right'; return arms?.[side]?.seen; };
+  const tracked = (i, data) => {
+    const subjLeft = i % 2 === 1;
+    const side = subjLeft !== mirror ? 'left' : 'right';
+    return data?.[side]?.seen;
+  };
+
   ctx.lineCap = 'round';
+
   for (const [a, b] of BODY) {
     if (!ok(a) || !ok(b)) continue;
-    const isArm = a >= 13 || b >= 13 ? a < 23 && b < 23 : false;
-    ctx.strokeStyle = isArm ? (tracked(a) ? 'rgba(120,170,255,0.95)' : 'rgba(160,160,170,0.6)') : 'rgba(200,200,210,0.5)';
-    ctx.lineWidth = lw * (isArm ? 3 : 2);
+
+    const isArm = a >= 13 && a < 23 && b >= 13 && b < 23;
+    const isLeg = a >= 23 && b >= 23;
+    let color = 'rgba(200,200,210,0.5)';
+    let width = lw * 2;
+
+    if (isArm) {
+      color = tracked(a, arms)
+        ? 'rgba(120,170,255,0.95)'
+        : 'rgba(160,160,170,0.6)';
+      width = lw * 3;
+    } else if (isLeg) {
+      color = tracked(a, legs)
+        ? 'rgba(127,212,196,0.95)'
+        : 'rgba(160,160,170,0.6)';
+      width = lw * 3;
+    }
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
     ctx.beginPath();
     ctx.moveTo(landmarks[a].x * w, landmarks[a].y * h);
     ctx.lineTo(landmarks[b].x * w, landmarks[b].y * h);
     ctx.stroke();
   }
+
   ctx.fillStyle = '#ffffff';
-  for (const i of [11, 12, 13, 14, 15, 16]) {
+  for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
     if (!ok(i)) continue;
-    ctx.beginPath(); ctx.arc(landmarks[i].x * w, landmarks[i].y * h, lw * 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.arc(landmarks[i].x * w, landmarks[i].y * h, lw * 3, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
