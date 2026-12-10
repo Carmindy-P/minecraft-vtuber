@@ -1,3 +1,4 @@
+
 // Talks to the local server: shared state (settings + skin), the shared background
 // file, and a WebSocket that streams live tracking from the control page to OBS overlays.
 
@@ -54,10 +55,12 @@ export class Link {
 /** Pose -> compact JSON-able object (quaternions as arrays). */
 export function packPose(p) {
   const arm = (a) => a && { q: a.q.toArray(), qe: a.qe.toArray(), w: +a.w.toFixed(3), seen: a.seen };
+  const leg = (l) => l && { q: l.q.toArray(), qk: l.qk.toArray(), w: +l.w.toFixed(3), seen: l.seen };
   return {
     type: 'pose',
     headYaw: p.headYaw, headPitch: p.headPitch, headRoll: p.headRoll, lean: p.lean,
     blinkL: p.blinkL, blinkR: p.blinkR, mouthLevel: p.mouthLevel, talk: p.talk,
     arms: p.arms && { left: arm(p.arms.left), right: arm(p.arms.right) },
+    legs: p.legs && { left: leg(p.legs.left), right: leg(p.legs.right) },
   };
 }
